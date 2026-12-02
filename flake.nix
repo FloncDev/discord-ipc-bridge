@@ -53,7 +53,7 @@
           };
 
           nativeBuildInputs = buildDeps;
-          buildInputs = runtimeDeps;
+          buildInputs = runtimeDeps ++ [ pkgs.aws-lc ];
 
           meta = with pkgs.lib; {
             description = "A bridge for Discord IPC";
@@ -75,9 +75,6 @@
             pkgs.nil
             pkgs.nixfmt
             pkgs.nixd
-
-            # Fix build in nixos hopefully
-            pkgs.aws-lc
           ]
           ++ runtimeDeps;
 
