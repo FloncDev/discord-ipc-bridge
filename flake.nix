@@ -75,6 +75,9 @@
             pkgs.nil
             pkgs.nixfmt
             pkgs.nixd
+
+            # Fix build in nixos hopefully
+            pkgs.aws-lc
           ]
           ++ runtimeDeps;
 
