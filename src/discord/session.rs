@@ -122,11 +122,18 @@ impl Session {
 
         let expires_at = Utc::now() + chrono::Duration::seconds(response.expires_in);
 
-        Ok(Session {
+        let session = Session {
             access_token: response.access_token,
             expires_at,
             refresh_token: response.refresh_token,
-        })
+        };
+
+        // Cache the new session
+        if let Err(e) = session.cache().await {
+            tracing::warn!(error = %e, "Failed to cache refreshed session");
+        }
+
+        Ok(session)
     }
 
     pub async fn cache(&self) -> Result<(), CacheWriteError> {
