@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use anyhow::{Context, Result};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::{UnixListener, UnixStream},
@@ -50,13 +51,19 @@ pub async fn run_server(
                 let mpsc_tx = mpsc_tx.clone();
                 let broadcast_rx = broadcast_rx.resubscribe();
 
-                let channel_id = { state.read().await.channel_id.clone() };
+                // let channel_id = { state.read().await.channel_id.clone() };
+                let s = state.read().await;
 
                 let user_json = serde_json::json!({
                     "evt": "INIT",
                     "data": {
                         "user": user,
-                        "channel_id": channel_id
+                        "channel_name": s.channel_name,
+                        "channel_id": s.channel_id,
+                        "guild_id": s.guild_id,
+                        "mute": s.is_muted,
+                        "deaf": s.is_deafened,
+                        "voice_states": s.voice_participants.values().collect::<Vec<_>>()
                     }
                 });
 
@@ -67,7 +74,7 @@ pub async fn run_server(
                 tokio::spawn(async move {
                     tracing::info!(peer = ?addr, "Accepted connection");
                     if let Err(e) = handle_client(stream, mpsc_tx, broadcast_rx).await {
-                        tracing::error!(error = %e, "Error handling connection");
+                        tracing::error!(error = format!("{e:#}"), "Error handling connection");
                     }
                 });
             }
@@ -78,30 +85,18 @@ pub async fn run_server(
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-enum ClientError {
-    #[error("Failed to read from client: {0}")]
-    Read(std::io::Error),
-    #[error("Failed to write to client: {0}")]
-    Write(std::io::Error),
-    #[error("Failed to send command to main loop: {0}")]
-    SendCommand(#[from] mpsc::error::SendError<Command>),
-    #[error("Failed to serialize event data: {0}")]
-    SerializeEvent(#[from] serde_json::Error),
-}
-
 async fn handle_client(
     stream: UnixStream,
     mpsc_tx: mpsc::Sender<Command>,
     mut broadcast_rx: broadcast::Receiver<EventData>,
-) -> Result<(), ClientError> {
+) -> Result<()> {
     let (reader, mut writer) = stream.into_split();
     let mut lines = BufReader::new(reader).lines();
 
     loop {
         tokio::select! {
             line = lines.next_line() => {
-                match line.map_err(ClientError::Read)? {
+                match line.context("Failed to read from client")? {
                     Some(raw) => {
                         let Ok(cmd) = serde_json::from_str::<Command>(&raw).inspect_err(|e| {
                             tracing::warn!(error = %e, "Invalid client message");
@@ -109,7 +104,10 @@ async fn handle_client(
                             continue;
                         };
 
-                        mpsc_tx.send(cmd).await?;
+                        mpsc_tx
+                            .send(cmd)
+                            .await
+                            .context("Failed to send command to Discord client")?;
                     },
                     None => break,
                 }
@@ -118,9 +116,13 @@ async fn handle_client(
             event = broadcast_rx.recv() => {
                 match event {
                     Ok(data) => {
-                        let mut msg = serde_json::to_vec(&data)?;
+                        let mut msg = serde_json::to_vec(&data)
+                            .context("Failed to serialize event")?;
                         msg.push(b'\n');
-                        writer.write_all(&msg).await.map_err(ClientError::Write)?;
+                        writer
+                            .write_all(&msg)
+                            .await
+                            .context("Failed to write to client")?;
                     }
                     Err(broadcast::error::RecvError::Lagged(count)) => {
                         tracing::warn!(count, "Client lagged behind broadcasts");

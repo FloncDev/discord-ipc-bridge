@@ -27,17 +27,27 @@ pub enum EventData {
     SpeakingStop {
         user_id: String,
     },
-    VoiceStateCreate {
-        voice_state: VoiceState,
-        user: User,
-    },
-    VoiceStateUpdate {
-        voice_state: VoiceState,
-        user: User,
-    },
-    VoiceStateDelete {
-        voice_state: VoiceState,
-        user: User,
+    // VoiceStateCreate {
+    //     voice_state: VoiceState,
+    //     user: User,
+    // },
+    // VoiceStateUpdate {
+    //     voice_state: VoiceState,
+    //     user: User,
+    // },
+    // VoiceStateDelete {
+    //     voice_state: VoiceState,
+    //     user: User,
+    // },
+    VoiceStateCreate(VoiceParticipant),
+    VoiceStateUpdate(VoiceParticipant),
+    VoiceStateDelete(VoiceParticipant),
+    /// Emitted by bridge after GET_CHANNEL, not discord
+    #[serde(skip_deserializing)]
+    Channel {
+        channel_id: String,
+        name: String,
+        voice_states: Vec<VoiceParticipant>,
     },
 }
 
@@ -52,8 +62,10 @@ pub struct VoiceState {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct User {
-    id: String,
-    avatar: String,
+    pub id: String,
+    pub username: String,
+    pub global_name: String,
+    pub avatar: Option<String>,
 }
 
 impl Event {
@@ -106,5 +118,23 @@ impl EventSubscribe {
             "evt": self,
             "nonce": Uuid::new_v4()
         })
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+/// A user in the current voice channel
+pub struct VoiceParticipant {
+    pub nick: Option<String>,
+    pub voice_state: VoiceState,
+    pub user: User,
+}
+
+impl VoiceParticipant {
+    pub fn display_name(&self) -> &str {
+        self.nick
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .or(Some(&self.user.global_name))
+            .unwrap_or(&self.user.username)
     }
 }

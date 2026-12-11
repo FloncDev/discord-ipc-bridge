@@ -1,11 +1,18 @@
 use serde::Deserialize;
 
-use crate::discord::events::User;
+use crate::discord::events::{User, VoiceParticipant};
 
 #[derive(Deserialize, Debug)]
 pub struct Response {
     #[serde(flatten)]
     pub cmd: Commands,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct SelectedChannel {
+    #[serde(rename = "id")]
+    pub channel_id: String,
+    pub guild_id: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]
@@ -23,10 +30,15 @@ pub enum Commands {
         code: u32,
         message: String,
     },
-    GetSelectedVoiceChannel {
-        guild_id: Option<String>,
+    // `data` is null when not in a voice channel
+    GetSelectedVoiceChannel(Option<SelectedChannel>),
+    GetChannel {
         #[serde(rename = "id")]
-        channel_id: Option<String>,
+        channel_id: String,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        voice_states: Vec<VoiceParticipant>,
     },
     Subscribe {
         #[serde(rename = "evt")]

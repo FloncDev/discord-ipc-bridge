@@ -121,6 +121,7 @@
               serviceConfig = {
                 ExecStart = "${self.packages.${pkgs.system}.default}/bin/discord-ipc-bridge";
                 Restart = "on-failure";
+                RestartSec = 2;
 
                 EnvironmentFile = lib.optional (cfg.environmentFile != null) cfg.environmentFile;
               };

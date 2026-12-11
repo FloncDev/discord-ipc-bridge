@@ -41,6 +41,9 @@ pub enum Commands {
         deaf: Option<bool>,
     },
     GetSelectedVoiceChannel,
+    GetChannel {
+        channel_id: String,
+    },
 }
 
 impl Commands {
